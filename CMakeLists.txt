@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.19)
 project(QtPet LANGUAGES CXX)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Test)
 
 qt_standard_project_setup()
 
@@ -10,10 +13,13 @@ set(CMAKE_AUTORCC ON)
 qt_add_executable(QtPet
     WIN32 MACOSX_BUNDLE
     src/main.cpp
-    src/ui/petwindow.cpp
+    src/core/screenbounds.h
+    src/core/screenbounds.cpp
+    src/animation/frameplayer.h
+    src/animation/frameplayer.cpp
     src/ui/petwindow.h
+    src/ui/petwindow.cpp
     resources/resource.qrc
-    src/animation/frameplayer.h src/animation/frameplayer.cpp
 )
 
 target_include_directories(QtPet
@@ -26,6 +32,34 @@ target_link_libraries(QtPet
         Qt::Core
         Qt::Widgets
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    qt_add_executable(test_screenbounds
+        tests/test_screenbounds.cpp
+        src/core/screenbounds.h
+        src/core/screenbounds.cpp
+    )
+
+    target_include_directories(test_screenbounds
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(test_screenbounds
+        PRIVATE
+            Qt::Core
+            Qt::Test
+    )
+
+    add_test(NAME test_screenbounds COMMAND test_screenbounds)
+
+    if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_tests_properties(test_screenbounds PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        )
+    endif()
+endif()
 
 install(TARGETS QtPet
     BUNDLE  DESTINATION .
