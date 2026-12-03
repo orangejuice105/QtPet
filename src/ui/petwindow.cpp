@@ -2,6 +2,8 @@
 #include <QPainter>
 #include <QApplication>
 #include <QDebug>
+#include <QGuiApplication>
+#include <QScreen>
 
 PetWindow::PetWindow(QWidget *parent)
     : QWidget(parent)
@@ -28,6 +30,42 @@ PetWindow::PetWindow(QWidget *parent)
         greetingText_.clear();
         update();
     });
+
+    //初始化walkAnimation_
+    walkAnimation_.setTargetObject(this);
+    walkAnimation_.setPropertyName("pos");
+    connect(&walkAnimation_,&QPropertyAnimation::finished,this,[this](){
+        const quint64 finishedWalkId = currentAnimWalkId_;
+        currentAnimWalkId_ = 0;
+        controller_.onWalkFinished(finishedWalkId);
+    });
+
+    //接上 controller_ 的 4 条信
+    connect(&controller_,&PetController::stateChanged,this,[this](PetState newState){
+        applyState(newState);
+    });
+    connect(&controller_,&PetController::walkDecisionRequested,this,[this](){
+        controller_.tryStartRandomWalk(pos(), size(), currentScreenWorkArea());
+    });
+    connect(&controller_,&PetController::stopWalk,this,[this](){
+        currentAnimWalkId_ = 0;
+        walkAnimation_.stop();
+    });
+    connect(&controller_,&PetController::startWalk,this,[this](quint64 walkId, const QPoint& targetPos, int durationMs, bool facingLeft){
+        walkAnimation_.stop();
+        currentAnimWalkId_ = walkId;
+        framePlayer_.setMirrored(!facingLeft);
+        walkAnimation_.setStartValue(pos());
+        walkAnimation_.setEndValue(targetPos);
+        walkAnimation_.setDuration(durationMs);
+        walkAnimation_.start();
+    });
+
+    //让开机时落位到主屏正中央
+    QRect primaryArea = ScreenBounds::primaryWorkArea(collectScreenSnapshots()); //主屏可用工作区
+    if(primaryArea.isValid()){
+        move(ScreenBounds::centerInWorkArea(size(),primaryArea));
+    }
 }
 
 PetWindow::~PetWindow() = default;
@@ -83,13 +121,13 @@ void PetWindow::contextMenuEvent(QContextMenuEvent *event){
 
     rightMenu.addSeparator(); //分割线
 
-    QAction *idleAction = rightMenu.addAction(QStringLiteral("待机"));
+    QAction *autoWalkAction = rightMenu.addAction(QStringLiteral("自动漫步"));
+    autoWalkAction->setCheckable(true);
+    autoWalkAction->setChecked(controller_.isWalkEnabled());
     rightMenu.addSeparator();
 
-    QAction *walkAction = rightMenu.addAction(QStringLiteral("行走"));
-    rightMenu.addSeparator();
-
-    QAction *sleepAction = rightMenu.addAction(QStringLiteral("睡觉"));
+    bool isSleeping = (controller_.state() == PetState::Sleeping);
+    QAction *sleepToggleAction = rightMenu.addAction(isSleeping ? QStringLiteral("唤醒") : QStringLiteral("睡觉"));
     rightMenu.addSeparator();
 
     QAction *exitAction = rightMenu.addAction(QStringLiteral("退出"));
@@ -105,14 +143,16 @@ void PetWindow::contextMenuEvent(QContextMenuEvent *event){
     else if(selectAction == stayOnTopAction){
         setAlwaysOnTop(!isOnTop_);
     }
-    else if(selectAction == idleAction){
-        framePlayer_.play(PetClip::Idle);
+    else if(selectAction == autoWalkAction){
+        controller_.setWalkEnabled(!controller_.isWalkEnabled());
     }
-    else if(selectAction == walkAction){
-        framePlayer_.play(PetClip::Walk);
-    }
-    else if(selectAction == sleepAction){
-        framePlayer_.play(PetClip::Sleep);
+    else if(selectAction == sleepToggleAction){
+        if (isSleeping){
+            controller_.onWakeRequested();
+        }
+        else{
+            controller_.onSleepRequested();
+        }
     }
 }
 
@@ -144,6 +184,8 @@ void PetWindow::mousePressEvent(QMouseEvent *event){
     isDragging_ = false;
 
     pressGlobalPos_ = event->globalPosition().toPoint();
+
+    controller_.onPressed(); //防止偏移
 
     dragOffset_ = pressGlobalPos_ - pos(); //计算偏移量
 
@@ -187,6 +229,12 @@ void PetWindow::mouseReleaseEvent(QMouseEvent *event){
     if(!wasDragging){
         showGreeting(QStringLiteral("你好呀~"));
     }
+    else{
+        QPoint releaseGlobalPos = event->globalPosition().toPoint(); //松手时鼠标指针的全局位置
+        QPoint clampedPos = ScreenBounds::clampAfterDrag(pos(), size(), releaseGlobalPos, collectScreenSnapshots()); //经clampAfterDrag夹紧后的左上角合法坐标
+        move(clampedPos);
+    }
+    controller_.onReleased();
 
     event->accept();
 }
@@ -196,6 +244,65 @@ void PetWindow::showGreeting(const QString& text){
     greetingTimer_.start(2000); //启动2秒倒计时
     update();
 }
+
+QList<ScreenInfo> PetWindow::collectScreenSnapshots() const{
+    //获取主屏指针
+    QScreen *primary = QGuiApplication::primaryScreen();
+
+    QList<ScreenInfo> snapshots; //装快照
+    for(QScreen *scr : QGuiApplication::screens()){
+        //跳过空指针
+        if(!scr)continue;
+
+        ScreenInfo info;
+        info.name = scr->name();
+        info.availableGeometry = scr->availableGeometry();
+        info.isPrimary = (scr == primary);
+        snapshots.append(info);
+    }
+
+    return snapshots;
+}
+
+QRect PetWindow::currentScreenWorkArea() const{
+    QScreen *scr = screen();
+    //如果为空设置为主屏
+    if(!scr){
+        scr = QGuiApplication::primaryScreen();
+    }
+    //再次判断是否有效
+    if(scr){
+        return scr->availableGeometry();
+    }
+    return {};
+}
+
+void PetWindow::applyState(PetState state){
+    PetClip targetClip;
+    if(state == PetState::Walking){
+        targetClip = PetClip::Walk;
+    }
+    else if(state == PetState::Sleeping){
+        targetClip = PetClip::Sleep;
+    }
+    else{
+        targetClip = PetClip::Idle;
+    }
+
+    if(framePlayer_.currentClip() != targetClip){
+        framePlayer_.play(targetClip);
+    }
+}
+
+
+
+
+
+
+
+
+
+
 
 
 

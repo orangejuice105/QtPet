@@ -20,6 +20,7 @@ struct ClipData{
     QList<QPixmap> frames; //解出来的所有帧图片
     QList<int> delaysMs; //每帧对应的停留毫秒数
     double footAnchorRatio = 1.0; //归一化脚底锚点比例(默认1.0)
+    QList<QPixmap> mirroredFrames; //预生成的水平镜像帧缓存
 };
 
 class FramePlayer : public QObject
@@ -36,6 +37,8 @@ public:
     void pause(); //暂停播放
     PetClip currentClip() const; //查询当前正在播哪个动作
 
+    void setMirrored(bool mirrored); //设置是否水平镜像
+    bool isMirrored() const; //查询当前是否镜像
 signals:
     void frameChanged(); //当前帧已变化通知信号
 
@@ -46,6 +49,8 @@ private:
 
     QTimer frameTimer_; //全类唯一的帧调度计时器
     void advanceFrame(); //定时器到期时推进到下一帧
+
+    bool isMirrored_ = false;
 };
 
 #endif // FRAMEPLAYER_H

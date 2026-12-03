@@ -49,6 +49,7 @@ bool FramePlayer::loadClip(PetClip clip,const QString& resourcePath){
         else{
             //将解码得到的QImage转为适合屏幕高速绘制的QPixmap
             clipData.frames.append(QPixmap::fromImage(frameImage));
+            clipData.mirroredFrames.append(QPixmap::fromImage(frameImage.flipped(Qt::Horizontal)));
 
             //计算最大脚底比例
             int visibleBottomY = findVisibleBottomY(frameImage);
@@ -84,11 +85,14 @@ QPixmap FramePlayer::currentFrame() const{
     if(it == clips_.constEnd()){
         return {}; // 查找未命中：目标动作片段尚未加载
     }
+
+    const QList<QPixmap>& activeFrames = isMirrored_ ? it->mirroredFrames : it->frames;
+
     // 边界检查（0 基索引，合法范围为 [0, size - 1]），防止容器越界访问
-    if(currentFrameIndex_ < 0 || currentFrameIndex_ >= it->frames.size()){
+    if(currentFrameIndex_ < 0 || currentFrameIndex_ >= activeFrames.size()){
         return {};
     }
-    return it->frames[currentFrameIndex_];
+    return activeFrames[currentFrameIndex_];
 }
 
 void FramePlayer::play(PetClip clip){
@@ -143,6 +147,17 @@ double FramePlayer::currentFootAnchorRatio() const{
     return 1.0;
 }
 
+bool FramePlayer::isMirrored() const{
+    return isMirrored_;
+}
+
+void FramePlayer::setMirrored(bool mirrored){
+    //方向没变不重绘
+    if (isMirrored_ == mirrored) return;
+
+    isMirrored_ = mirrored;
+    emit frameChanged();
+}
 
 
 
