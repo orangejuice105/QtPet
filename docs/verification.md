@@ -64,3 +64,49 @@
 
 ### 结论与备忘
 - `v0.0.2` 交互与帧播放里程碑验收通过；四态行为控制器（`PetController`）、多屏边界约束（`ScreenBounds`）、当前屏自动漫步、系统托盘与用户偏好持久化（`QSettings`）按计划进入 `v0.1`。
+
+---
+
+## v0.1 — 常驻桌宠
+
+### 测试环境
+- **操作系统**：Microsoft Windows 11 家庭中文版（Build 22631）
+- **Qt Kit**：Desktop Qt 6.12.0 MSVC2022 64bit（CMake 3.30.5 + Ninja + MSVC 19.42）
+- **自动化测试**：Qt Test + CTest（3 套独立无 GUI 测试目标，仅链接 `Qt::Core` 与 `Qt::Test`）
+
+### 已实现范围
+- **纯值多屏几何模块**（`src/core/ScreenBounds`，零 GUI 依赖）：
+  - 画布过大先等比缩至工作区可容纳（`fitSizeToWorkArea`），单屏安全夹紧（`clampTopLeft`，兼容负坐标与防 `QRect::right()` 差 1 像素）
+  - 主屏工作区兜底查找（`primaryWorkArea`）与工作区居中（`centerInWorkArea`）
+  - 启动/断屏位置恢复（`restoreTopLeft`：最大交叠面积选屏，打平时优先偏好屏再主屏，零交叠居中回主屏）与拖放后优先光标屏收回（`clampAfterDrag`，空隙自动兜底）
+- **四态行为控制器**（`src/pet/PetController`，零 GUI 依赖）：
+  - 集中管理互斥状态 `Idle / Walking / Sleeping / Held`，单调递增 `quint64 walkId` 防止旧行走完成回调误停新行走
+  - 严格优先级：`Held` 不受睡眠/提醒/漫步抢占；手动 `Sleeping` 在隐藏、断屏、提醒期间保留，仅显式唤醒或直接按住解除；无移动空间保持 `Idle` 并维持单次决策接力
+  - 信号发射保持重入安全（状态更新与 `activeWalkId_` 作废先于信号发出）
+- **动画与交互升级**（`src/animation/FramePlayer` + `src/ui/PetWindow`）：
+  - `FramePlayer` 预扫描 Alpha 通道计算整段统一归一化脚底锚点（消除切换动作上下跳动），预缓存水平镜像帧（`QImage::flipped(Qt::Horizontal)`），并确保 `frameChanged()` 重入安全
+  - `PetWindow` 接入 `QPropertyAnimation` 平滑漫步（按 `walk.gif` 默认朝左正确映射水平翻转）、行走中按下立即停步跟手、拖完松手安全收回
+- **系统托盘与屏幕拓扑监听**（`PetWindow`）：
+  - 托盘可用时启用 `QApplication::setQuitOnLastWindowClosed(false)`，右键与托盘通过 `QMenu::aboutToShow` 共享同一组 `QAction`
+  - 支持隐藏桌宠（停帧、停漫步与决策）、托盘单击/双击唤回（强制重启帧播放）、一键找回主屏中心
+  - 通过 `50ms` 防抖定时器监听 `screenRemoved`、`screenAdded`、`primaryScreenChanged` 与 `QScreen::availableGeometryChanged`
+- **偏好持久化**（`src/settings/Preferences`，零 GUI 依赖）：
+  - 使用 `QSettings::IniFormat` 写入用户可写配置目录（`QStandardPaths::AppConfigLocation`），持久化置顶、自动漫步、上次窗口坐标与屏幕名；自动创建缺失目录并对损坏坐标做安全降级
+  - 启动恢复偏好与位置（结合 `ScreenBounds::restoreTopLeft`），关键交互即时落盘并挂接 `QCoreApplication::aboutToQuit` 兜底
+
+### 自动化测试结果（CTest）
+- [x] `test_screenbounds`：负坐标副屏夹紧、过大窗口缩放夹紧、最大交叠与打平权重、断屏回主屏居中、跨屏光标与逻辑空隙兜底、无主屏标记兜底 —— **Passed**
+- [x] `test_petcontroller`：行走 A 被按下打断后启动 B 再投递 A 迟到回调（B 毫发无损）、`Held` 优先级与单次松手终态、手动 `Sleeping` 跨越隐藏/提醒/断屏保留、无空间维持 `Idle`、信号重入拦截过期 `startWalk` —— **Passed**
+- [x] `test_preferences`：首次缺文件默认偏好、缺失多级目录自动创建与负坐标读写往返、原点 `(0, 0)` 区分首次未保存、损坏坐标文本安全降级 —— **Passed**
+- [x] 干净构建目录完整构建 `[27/27]`（`QtPet.exe` + 3 套测试目标）通过，`ctest` `3/3 (100%)` 通过
+
+### 实机验收清单
+- [x] 启动落位与自动漫步流畅，左右行走自动镜像转身，脚底锚点稳定无跳动
+- [x] 行走中左键按住立即刹停跟手，松手后恢复待机与自动漫步
+- [x] 拖动至屏幕边缘/任务栏外松手自动收回可用工作区内，不掉入任务栏
+- [x] 隐藏桌宠后停帧停漫步且进程常驻托盘，托盘图标可一键恢复显示与“找回桌宠”回主屏正中
+- [x] 修改置顶、自动漫步与窗口位置后退出并重启，各项偏好与位置均准确恢复
+- [ ] 待补充：双物理显示器热拔插与混合 DPI（100% + 150%）实机复测（逻辑与边界已由 `test_screenbounds` 自动化用例覆盖）
+
+### 结论与备忘
+- `v0.1` 常驻桌宠里程碑验收通过，可作为稳定常驻版本打标签发布；番茄专注计时器（`FocusTimer`）、简易助手面板与角色提醒联动按计划进入 `v0.2`。

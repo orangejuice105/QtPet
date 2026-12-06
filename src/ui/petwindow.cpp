@@ -4,12 +4,17 @@
 #include <QDebug>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QIcon>
 
 PetWindow::PetWindow(QWidget *parent)
     : QWidget(parent)
 {
     //设置窗口为无边框
     setWindowFlag(Qt::FramelessWindowHint,true);
+    //读回上次偏好
+    const PetPreferences savedPrefs = preferences_.load();
+    isOnTop_ = savedPrefs.alwaysOnTop;
+
     //设置窗口置顶
     setWindowFlag(Qt::WindowStaysOnTopHint,isOnTop_);
 
@@ -61,10 +66,25 @@ PetWindow::PetWindow(QWidget *parent)
         walkAnimation_.start();
     });
 
-    //让开机时落位到主屏正中央
-    QRect primaryArea = ScreenBounds::primaryWorkArea(collectScreenSnapshots()); //主屏可用工作区
-    if(primaryArea.isValid()){
-        move(ScreenBounds::centerInWorkArea(size(),primaryArea));
+    controller_.setWalkEnabled(savedPrefs.walkEnabled);
+    const QList<ScreenInfo> snapshots = collectScreenSnapshots();
+    //如果有偏好记录“恢复漫步 + 恢复位置 + 临走存档”
+    if(savedPrefs.hasLastPos){
+        move(ScreenBounds::restoreTopLeft(savedPrefs.lastPos, size(), snapshots, savedPrefs.lastScreenName));
+    }
+    else{
+        //让开机时落位到主屏正中央
+        QRect primaryArea = ScreenBounds::primaryWorkArea(collectScreenSnapshots()); //主屏可用工作区
+        if(primaryArea.isValid()){
+            move(ScreenBounds::centerInWorkArea(size(),primaryArea));
+        }
+    }
+
+    setupMenuAndTray();
+    setupScreenListeners();
+    //加入退出自动存档线
+    if(qApp){
+        connect(qApp, &QCoreApplication::aboutToQuit, this, &PetWindow::savePreferences);
     }
 }
 
@@ -113,47 +133,7 @@ void PetWindow::paintEvent(QPaintEvent *){
 }
 
 void PetWindow::contextMenuEvent(QContextMenuEvent *event){
-    QMenu rightMenu(this); //右击菜单
-
-    QAction *stayOnTopAction = rightMenu.addAction(QStringLiteral("置顶"));
-    stayOnTopAction->setCheckable(true); //设置这一项为可以勾选
-    stayOnTopAction->setChecked(isOnTop_); //设置勾选状态
-
-    rightMenu.addSeparator(); //分割线
-
-    QAction *autoWalkAction = rightMenu.addAction(QStringLiteral("自动漫步"));
-    autoWalkAction->setCheckable(true);
-    autoWalkAction->setChecked(controller_.isWalkEnabled());
-    rightMenu.addSeparator();
-
-    bool isSleeping = (controller_.state() == PetState::Sleeping);
-    QAction *sleepToggleAction = rightMenu.addAction(isSleeping ? QStringLiteral("唤醒") : QStringLiteral("睡觉"));
-    rightMenu.addSeparator();
-
-    QAction *exitAction = rightMenu.addAction(QStringLiteral("退出"));
-
-    //exec()弹出菜单
-    QAction *selectAction = rightMenu.exec(event->globalPos()); //event->globalPos()：取得鼠标右击时的坐标
-
-    //根据选中的菜单项执行对应操作
-    //选中事件为退出时执行
-    if(selectAction == exitAction){
-        QCoreApplication::quit();
-    }
-    else if(selectAction == stayOnTopAction){
-        setAlwaysOnTop(!isOnTop_);
-    }
-    else if(selectAction == autoWalkAction){
-        controller_.setWalkEnabled(!controller_.isWalkEnabled());
-    }
-    else if(selectAction == sleepToggleAction){
-        if (isSleeping){
-            controller_.onWakeRequested();
-        }
-        else{
-            controller_.onSleepRequested();
-        }
-    }
+    contextMenu_.exec(event->globalPos());
 }
 
 void PetWindow::setAlwaysOnTop(bool enabled){
@@ -171,6 +151,7 @@ void PetWindow::setAlwaysOnTop(bool enabled){
         show();
     }
     move(oldPos); //恢复原逻辑位置，防止切换置顶后偏移或跳回主屏
+    savePreferences();
 }
 
 void PetWindow::mousePressEvent(QMouseEvent *event){
@@ -233,6 +214,7 @@ void PetWindow::mouseReleaseEvent(QMouseEvent *event){
         QPoint releaseGlobalPos = event->globalPosition().toPoint(); //松手时鼠标指针的全局位置
         QPoint clampedPos = ScreenBounds::clampAfterDrag(pos(), size(), releaseGlobalPos, collectScreenSnapshots()); //经clampAfterDrag夹紧后的左上角合法坐标
         move(clampedPos);
+        savePreferences();
     }
     controller_.onReleased();
 
@@ -277,7 +259,7 @@ QRect PetWindow::currentScreenWorkArea() const{
     return {};
 }
 
-void PetWindow::applyState(PetState state){
+void PetWindow::applyState(PetState state,bool forcePlay){
     PetClip targetClip;
     if(state == PetState::Walking){
         targetClip = PetClip::Walk;
@@ -289,18 +271,201 @@ void PetWindow::applyState(PetState state){
         targetClip = PetClip::Idle;
     }
 
-    if(framePlayer_.currentClip() != targetClip){
+    if(forcePlay || framePlayer_.currentClip() != targetClip){
         framePlayer_.play(targetClip);
     }
 }
 
+void PetWindow::hidePet(){
+    //如果电脑没有系统托盘则不允许隐藏
+    if (!trayIcon_) return;
 
+    //清理残留手势
+    isPressed_ = false;
+    isDragging_ = false;
 
+    //通知控制中枢为不可见
+    controller_.setVisible(false);
+    framePlayer_.pause(); //停止重绘，不再占用CPU
+    hide(); //隐藏窗口
+}
 
+void PetWindow::showPet(){
+    applyState(controller_.state(), true);
+    show();
+    raise(); //把窗口提到同层最前面
+    controller_.setVisible(true);
+}
 
+void PetWindow::recoverToPrimaryCenter(){
+    //清理旧手势并中断旧行走
+    isPressed_ = false;
+    isDragging_ = false;
+    controller_.onEnvironmentInterrupted();
 
+    //移到主屏中央
+    QRect primaryArea = ScreenBounds::primaryWorkArea(collectScreenSnapshots());
+    if(primaryArea.isValid()){
+        move(ScreenBounds::centerInWorkArea(size(),primaryArea));
+    }
+    savePreferences();
 
+    //确保可见
+    if(!isVisible()){
+        showPet();
+    }
+    else{
+        raise();
+    }
+}
 
+void PetWindow::syncMenuActions(){
+    //先设置可见性
+    showHideAction_->setVisible(trayIcon_ != nullptr);
+    //再刷新文字
+    showHideAction_->setText(isVisible() ? QStringLiteral("隐藏桌宠") : QStringLiteral("显示桌宠"));
+
+    stayOnTopAction_->setChecked(isOnTop_);
+    autoWalkAction_->setChecked(controller_.isWalkEnabled());
+    sleepToggleAction_->setText(controller_.state() == PetState::Sleeping ? QStringLiteral("唤醒") : QStringLiteral("睡觉"));
+}
+
+void PetWindow::setupMenuAndTray(){
+    showHideAction_ = contextMenu_.addAction(QStringLiteral("隐藏桌宠"));
+    contextMenu_.addSeparator();
+    recoverAction_ = contextMenu_.addAction(QStringLiteral("找回桌宠"));
+    contextMenu_.addSeparator();
+    stayOnTopAction_ = contextMenu_.addAction(QStringLiteral("置顶"));
+    stayOnTopAction_->setCheckable(true);
+    contextMenu_.addSeparator();
+    autoWalkAction_ = contextMenu_.addAction(QStringLiteral("自动漫步"));
+    autoWalkAction_->setCheckable(true);
+    contextMenu_.addSeparator();
+    sleepToggleAction_ = contextMenu_.addAction(QStringLiteral("睡觉"));
+    contextMenu_.addSeparator();
+    exitAction_ = contextMenu_.addAction(QStringLiteral("退出"));
+
+    //连接菜单和六个按钮
+    connect(&contextMenu_, &QMenu::aboutToShow, this, &PetWindow::syncMenuActions);
+    connect(showHideAction_,&QAction::triggered,this,[this](){
+        if(isVisible()){
+            hidePet();
+        }
+        else{
+            showPet();
+        }
+    });
+    connect(recoverAction_,&QAction::triggered,this,[this](){recoverToPrimaryCenter();});
+    connect(sleepToggleAction_,&QAction::triggered,this,[this](){
+        if(controller_.state() == PetState::Sleeping){
+            controller_.onWakeRequested();
+        }
+        else{
+            controller_.onSleepRequested();
+        }
+    });
+    connect(exitAction_,&QAction::triggered,this,[this](){
+        if(trayIcon_){
+            trayIcon_->hide();
+        }
+        QCoreApplication::quit();
+    });
+    connect(stayOnTopAction_,&QAction::triggered,this,[this](bool checked){setAlwaysOnTop(checked);});
+    connect(autoWalkAction_,&QAction::triggered,this,[this](bool checked){
+        controller_.setWalkEnabled(checked);
+        savePreferences();
+    });
+
+    //如果支持系统托盘，创建并显示QSystemTrayIcon
+    if (QSystemTrayIcon::isSystemTrayAvailable()){
+        QApplication::setQuitOnLastWindowClosed(false); //隐藏窗口后程序不退出
+        trayIcon_ = new QSystemTrayIcon(this);
+        //设置小黑图标与悬停提示
+        trayIcon_->setIcon(QIcon(framePlayer_.currentFrame()));
+        trayIcon_->setToolTip(QStringLiteral("QtPet - 小黑"));
+
+        //挂上共享菜单
+        trayIcon_->setContextMenu(&contextMenu_);
+
+        //左键单击/双击唤回
+        connect(trayIcon_,&QSystemTrayIcon::activated,this,[this](QSystemTrayIcon::ActivationReason reason){
+            if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick){
+                if(!isVisible()){
+                    showPet();
+                }
+                else{
+                    raise();
+                }
+            }
+        });
+
+        trayIcon_->show();
+    }
+    //状态同步
+    syncMenuActions();
+}
+
+void PetWindow::connectScreenSignals(QScreen *scr){
+    if(!scr)return;
+    //把这块屏的工作区变化接到防抖函数上！
+    connect(scr, &QScreen::availableGeometryChanged, this, &PetWindow::scheduleScreenTopologyRefresh, Qt::UniqueConnection);
+}
+
+void PetWindow::scheduleScreenTopologyRefresh(){
+    screenRefreshTimer_.start(50);
+}
+
+void PetWindow::handleScreenTopologyChanged(){
+    //清理残留手势
+    isPressed_ = false;
+    isDragging_ = false;
+
+    //中断旧行走
+    controller_.onEnvironmentInterrupted();
+
+    //重取快照并夹紧/找回
+    QPoint safePos = ScreenBounds::restoreTopLeft(pos(), size(), collectScreenSnapshots());
+    if(safePos != pos()){
+        move(safePos);
+    }
+}
+
+void PetWindow::setupScreenListeners(){
+    screenRefreshTimer_.setSingleShot(true);
+
+    //连防抖闹钟到期
+    connect(&screenRefreshTimer_,&QTimer::timeout,this,&PetWindow::handleScreenTopologyChanged);
+    //连“拔掉屏幕”
+    connect(qGuiApp,&QGuiApplication::screenRemoved,this,&PetWindow::scheduleScreenTopologyRefresh);
+    //连主屏切换
+    connect(qGuiApp,&QGuiApplication::primaryScreenChanged,this,&PetWindow::scheduleScreenTopologyRefresh);
+    //连新插入副屏
+    connect(qGuiApp,&QGuiApplication::screenAdded,this,[this](QScreen *scr){
+        connectScreenSignals(scr); //把刚插进来的新显示器也纳入工作区变化监听
+        scheduleScreenTopologyRefresh();
+    });
+
+    //给开机时已有的每块屏幕绑上信号
+    for(QScreen *scr : QGuiApplication::screens()){
+        connectScreenSignals(scr);
+    }
+}
+
+void PetWindow::savePreferences() const{
+    PetPreferences prefs;
+    prefs.alwaysOnTop = isOnTop_;
+    prefs.walkEnabled = controller_.isWalkEnabled();
+    prefs.hasLastPos = true;
+    prefs.lastPos = pos();
+
+    //取当前屏幕名
+    QScreen *scr = screen();
+    if(!scr){
+        scr = QGuiApplication::primaryScreen();
+    }
+    if(scr)prefs.lastScreenName = scr->name();
+    preferences_.save(prefs);
+}
 
 
 

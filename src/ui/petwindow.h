@@ -12,6 +12,10 @@
 #include <QPropertyAnimation>
 #include "core/screenbounds.h"
 #include "pet/petcontroller.h"
+#include <QSystemTrayIcon>
+#include <QAction>
+#include <QScreen>
+#include "settings/preferences.h"
 
 class PetWindow : public QWidget
 {
@@ -51,6 +55,29 @@ private:
     quint64 currentAnimWalkId_ = 0; //记录当前正在播的动画对应哪张 walkId 通行证
     QList<ScreenInfo> collectScreenSnapshots() const; //从系统采集所有真实屏幕的工作区快照
     QRect currentScreenWorkArea() const; //获取小黑当前所在屏幕的可用工作区
-    void applyState(PetState state); //根据大脑最新状态切换对应动画片段
+    void applyState(PetState state,bool forcePlay = false); //根据大脑最新状态切换对应动画片段
+
+    QMenu contextMenu_; //右键与托盘共享的唯一菜单
+    QSystemTrayIcon* trayIcon_ = nullptr; //系统托盘图标（仅在托盘可用时创建，挂 this 为父对象自动析构）
+    QAction* showHideAction_ = nullptr; //“隐藏桌宠 / 显示桌宠”切换动作
+    QAction* recoverAction_ = nullptr; //“找回桌宠”动作（一键移回主屏正中央）
+    QAction* stayOnTopAction_ = nullptr; //“置顶”可勾选动作
+    QAction* autoWalkAction_ = nullptr; //“自动漫步”可勾选动作
+    QAction* sleepToggleAction_ = nullptr; //“睡觉 / 唤醒”切换动作
+    QAction* exitAction_ = nullptr; //“退出”动作
+    void setupMenuAndTray(); //初始化共享菜单、绑定各 QAction 信号并创建托盘图标
+    void syncMenuActions(); //菜单弹出前统一刷新文案与勾选框
+    void hidePet(); //隐藏到托盘
+    void showPet(); //恢复显示
+    void recoverToPrimaryCenter(); //中断旧行走并移到主屏工作区正中央显示
+
+    QTimer screenRefreshTimer_; //屏幕拓扑变化防抖定时器（单次触发 50ms）
+    void setupScreenListeners(); //初始化防抖定时器并监听拔屏、加屏、主屏与工作区变化
+    void connectScreenSignals(QScreen *scr); //给单块 QScreen 绑定 availableGeometryChanged 信号
+    void scheduleScreenTopologyRefresh(); //重启 50ms 防抖倒计时
+    void handleScreenTopologyChanged(); //几何稳定后：清残留手势、停旧行走、按最新快照找回合法位置
+
+    Preferences preferences_; //管理settings.ini
+    void savePreferences() const; //保存此刻的快照
 };
 #endif // PETWINDOW_H

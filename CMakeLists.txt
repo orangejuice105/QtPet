@@ -17,6 +17,8 @@ qt_add_executable(QtPet
     src/core/screenbounds.cpp
     src/pet/petcontroller.h
     src/pet/petcontroller.cpp
+    src/settings/preferences.h
+    src/settings/preferences.cpp
     src/animation/frameplayer.h
     src/animation/frameplayer.cpp
     src/ui/petwindow.h
@@ -85,6 +87,31 @@ if(BUILD_TESTING)
 
     if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
         set_tests_properties(test_petcontroller PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        )
+    endif()
+
+    qt_add_executable(test_preferences
+        tests/test_preferences.cpp
+        src/settings/preferences.h
+        src/settings/preferences.cpp
+    )
+
+    target_include_directories(test_preferences
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(test_preferences
+        PRIVATE
+            Qt::Core
+            Qt::Test
+    )
+
+    add_test(NAME test_preferences COMMAND test_preferences)
+
+    if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_tests_properties(test_preferences PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
         )
     endif()
