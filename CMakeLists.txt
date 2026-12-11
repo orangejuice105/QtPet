@@ -17,12 +17,16 @@ qt_add_executable(QtPet
     src/core/screenbounds.cpp
     src/pet/petcontroller.h
     src/pet/petcontroller.cpp
+    src/assistant/focustimer.h
+    src/assistant/focustimer.cpp
     src/settings/preferences.h
     src/settings/preferences.cpp
     src/animation/frameplayer.h
     src/animation/frameplayer.cpp
     src/ui/petwindow.h
     src/ui/petwindow.cpp
+    src/ui/assistantpanel.h
+    src/ui/assistantpanel.cpp
     resources/resource.qrc
 )
 
@@ -112,6 +116,31 @@ if(BUILD_TESTING)
 
     if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
         set_tests_properties(test_preferences PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        )
+    endif()
+
+    qt_add_executable(test_focustimer
+        tests/test_focustimer.cpp
+        src/assistant/focustimer.h
+        src/assistant/focustimer.cpp
+    )
+
+    target_include_directories(test_focustimer
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(test_focustimer
+        PRIVATE
+            Qt::Core
+            Qt::Test
+    )
+
+    add_test(NAME test_focustimer COMMAND test_focustimer)
+
+    if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_tests_properties(test_focustimer PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
         )
     endif()

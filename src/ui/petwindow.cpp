@@ -331,6 +331,8 @@ void PetWindow::syncMenuActions(){
 }
 
 void PetWindow::setupMenuAndTray(){
+    assistantAction_ = contextMenu_.addAction(QStringLiteral("番茄助手"));
+    contextMenu_.addSeparator();
     showHideAction_ = contextMenu_.addAction(QStringLiteral("隐藏桌宠"));
     contextMenu_.addSeparator();
     recoverAction_ = contextMenu_.addAction(QStringLiteral("找回桌宠"));
@@ -345,7 +347,7 @@ void PetWindow::setupMenuAndTray(){
     contextMenu_.addSeparator();
     exitAction_ = contextMenu_.addAction(QStringLiteral("退出"));
 
-    //连接菜单和六个按钮
+    //连接菜单、六个按钮、番茄助手
     connect(&contextMenu_, &QMenu::aboutToShow, this, &PetWindow::syncMenuActions);
     connect(showHideAction_,&QAction::triggered,this,[this](){
         if(isVisible()){
@@ -375,6 +377,7 @@ void PetWindow::setupMenuAndTray(){
         controller_.setWalkEnabled(checked);
         savePreferences();
     });
+    connect(assistantAction_,&QAction::triggered,this,&PetWindow::openAssistantRequested);
 
     //如果支持系统托盘，创建并显示QSystemTrayIcon
     if (QSystemTrayIcon::isSystemTrayAvailable()){
@@ -466,6 +469,55 @@ void PetWindow::savePreferences() const{
     if(scr)prefs.lastScreenName = scr->name();
     preferences_.save(prefs);
 }
+
+void PetWindow::handleAssistantReminder(const QString& message){
+    //转告行为状态机
+    controller_.onAssistantReminder();
+
+    //仅可见时头顶冒气泡
+    if(isVisible()){
+        showGreeting(message);
+    }
+
+    //发系统托盘通知
+    //托盘存在且操作系统支持气泡通知
+    if(trayIcon_ && QSystemTrayIcon::supportsMessages()){
+        trayIcon_->showMessage(QStringLiteral("QtPet 番茄助手"), message, QSystemTrayIcon::Information, 4000);
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -110,3 +110,39 @@
 
 ### 结论与备忘
 - `v0.1` 常驻桌宠里程碑验收通过，可作为稳定常驻版本打标签发布；番茄专注计时器（`FocusTimer`）、简易助手面板与角色提醒联动按计划进入 `v0.2`。
+
+---
+
+## v0.2 — 番茄钟与角色联动
+
+### 测试环境
+- **操作系统**：Microsoft Windows 11 家庭中文版（Build 22631）
+- **Qt Kit**：Desktop Qt 6.12.0 MSVC2022 64bit（CMake 3.30.5 + Ninja + MSVC 19.42）
+- **自动化测试**：Qt Test + CTest（4 套独立无 GUI 测试目标，仅链接 `Qt::Core` 与 `Qt::Test`）
+
+### 已实现范围
+- **纯核心番茄计时模块**（`src/assistant/FocusTimer`，零 GUI 依赖）：
+  - 维护四个互斥阶段：`Idle / Focusing / WaitingForBreak / Breaking`，遵循“先更新内部状态、再对外发出信号”的重入安全顺序
+  - 统一基于 UTC 截止时刻（`QDateTime::currentDateTimeUtc()`，支持注入 `nowUtc` 用于确定性单测）计算剩余整秒数（向上取整且下限为 `0`），内部 `500ms` 周期 `QTimer` 仅作低频检查心跳
+  - 专注到期停表、清空截止时刻、进入 `WaitingForBreak` 后发出一次 `breakDue()`；休息须由用户手动 `startBreak()` 确认并按实际确认时刻计算休息截止时间；跨休眠越过多个周期仅单次结算不补跑
+- **独立简易助手面板**（`src/ui/AssistantPanel`，独立顶层窗口，与桌宠生命周期解耦）：
+  - 纯代码 `QVBoxLayout` / `QHBoxLayout` 布局，展示当前阶段、28pt 加粗 `MM:SS` 倒计时、自动换行提醒文案、可调专注/休息秒数框（默认 `1500s / 300s`，空闲修改专注时长实时预览）与三个按阶段启停的按钮
+  - 仅向外发出业务意图信号（`startFocusRequested` / `startBreakRequested` / `cancelRequested`），不持有业务对象或桌宠窗口指针；收到提醒时自动 `show() + raise() + activateWindow()`
+- **角色联动与顶层多接收者装配**（`src/ui/PetWindow` + `src/main.cpp`）：
+  - `PetWindow` 共享右键/托盘菜单新增“番茄助手”入口（发出 `openAssistantRequested()`），并提供 `handleAssistantReminder()`：先转告 `PetController::onAssistantReminder()` 维持手势与睡眠优先级，仅在桌宠可见时冒泡（保证隐藏态零重绘），并在托盘支持消息时调用 `QSystemTrayIcon::showMessage()`
+  - `src/main.cpp` 作为装配根平级创建 `FocusTimer`、`PetWindow`、`AssistantPanel`，通过 10 条 `QObject::connect` 实现 `breakDue` 与 `breakFinished` 的多接收者广播
+
+### 自动化测试结果（CTest）
+- [x] `test_screenbounds` / `test_petcontroller` / `test_preferences` 全量回归 —— **Passed**
+- [x] `test_focustimer`（6 组无 GUI 用例）：非法时长与非法阶段拦截、完整专注与手动确认休息周期（含 `1ms` 向上取整边界与按确认时刻计算休息截止时间）、重复检查与跨休眠 3 小时单次结算、手动校时更新剩余时间与越界结算、各活跃阶段 `cancel()` 干净重置、阶段先变再通知与同步重入防覆盖 —— **Passed**
+- [x] 干净构建目录完整构建 `[34/34]`（`QtPet.exe` + 4 套测试目标）通过，`ctest` `4/4 (100%)` 通过（总耗时 `0.45s`）
+
+### 实机验收清单
+- [x] 通过右键与托盘菜单打开“番茄助手”，短时长（5 秒专注 / 3 秒休息）跑通完整专注 → 等待手动开始休息 → 休息结束闭环，倒计时与按钮状态联动正确
+- [x] 隐藏桌宠并关闭面板后番茄照常到期，面板自动弹回前台提醒，桌宠维持隐藏且可从托盘正常恢复
+- [x] 三种角色状态送达提醒均符合优先级：`Walking` 立即停步回 `Idle` 并冒泡；`Sleeping` 保持睡眠不吵醒并冒泡；`Held` 拖动中继续流畅跟手并冒泡
+- [x] 专注中取消、等待休息时跳过休息、休息中取消均正确回空闲且无误报提醒
+- [ ] 备注：本次实测环境 Windows 系统通知总开关关闭，未观察到系统右下角横幅，但独立面板自动前台弹窗与角色气泡联动正常送达；休眠越过截止点单次结算已由 `test_focustimer` 确定性覆盖
+
+### 结论与备忘
+- `v0.2` 番茄钟与角色联动里程碑验收通过，可打标签发布；SQLite 持久化待办与一次性定时提醒（`TaskRepository`、`TaskService`、`TaskListModel`、`QLockFile`）按计划进入 `v0.3`。

@@ -23,6 +23,9 @@ class PetWindow : public QWidget
 
 public:
     explicit PetWindow(QWidget *parent = nullptr);
+
+    void handleAssistantReminder(const QString& message); //处理助手提醒入口
+
     ~PetWindow() override;
 
 protected:
@@ -32,6 +35,8 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override; //鼠标移动
     void mouseReleaseEvent(QMouseEvent *event) override; //鼠标松开
 
+signals:
+    void openAssistantRequested(); //请求打开助手面板信号
 
 private:
     bool isOnTop_ = true; //默认置顶
@@ -79,5 +84,7 @@ private:
 
     Preferences preferences_; //管理settings.ini
     void savePreferences() const; //保存此刻的快照
+
+    QAction* assistantAction_ = nullptr; //菜单里的“番茄助手”动作
 };
 #endif // PETWINDOW_H
