@@ -146,3 +146,48 @@
 
 ### 结论与备忘
 - `v0.2` 番茄钟与角色联动里程碑验收通过，可打标签发布；SQLite 持久化待办与一次性定时提醒（`TaskRepository`、`TaskService`、`TaskListModel`、`QLockFile`）按计划进入 `v0.3`。
+
+---
+
+## v0.3 — 待办与持久化提醒
+
+### 测试环境
+- **操作系统**：Microsoft Windows 11 家庭中文版（Build 22631）
+- **Qt Kit**：Desktop Qt 6.12.0 MSVC2022 64bit（CMake 3.30.5 + Ninja + MSVC 19.42，启用 `Qt6::Sql` 与 `qsqlite.dll`）
+- **自动化测试**：Qt Test + CTest（6 套独立无 GUI 测试目标，其中 `test_tasks`、`test_tasklistmodel` 仅链接 `Qt::Core`、`Qt::Sql` 与 `Qt::Test`）
+
+### 已实现范围
+- **纯值任务契约与统一错误码**（`src/tasks/taskitem.h`）：
+  - 定义 `TaskErrorCode`（含 `InvalidInput`、`NotFound`、`StaleAck`、`DriverUnavailable`、`SchemaTooNew`、`DatabaseLocked`、`StorageError`）、`StorageError` 与 `TaskItem`（`std::optional<qint64>` 精确对应可空 UTC 毫秒列 `due_utc_ms` / `ack_utc_ms`）
+- **SQLite 持久化仓储层**（`src/storage/TaskRepository`，零 GUI 依赖，头文件无 `QSql*` 泄露）：
+  - 默认持久化至 `QStandardPaths::AppLocalDataLocation/tasks.db`，支持 `:memory:` 与临时文件库路径注入及可配置短锁超时上限（`QSQLITE_BUSY_TIMEOUT` + `PRAGMA busy_timeout` 双保险）
+  - 唯一 UUID 命名连接与局部块级作用域释放句柄（`close()` 与失败路径注销连接零警告）
+  - 基于 `PRAGMA user_version` 实现 `0 -> 1 -> 2` 两级事务迁移（`v1` 建 `tasks` 主表与约束、`v2` 建 `(done, due_utc_ms)` 联合索引），旧版文件库升级前执行 `VACUUM INTO` 一致快照备份并通过 `PRAGMA quick_check` 验证健康；高版本库返回 `SchemaTooNew` 停止写入
+  - 所有读操作按 `(created_utc_ms ASC, id ASC)` 稳定排序；所有写操作使用参数化绑定、显式事务、提交前 `finish()` 与 `numRowsAffected()` 检查，失败统一回滚并返回精准错误分类
+- **待办业务与定时提醒中枢**（`src/tasks/TaskService`，零 GUI 依赖）：
+  - 标题去首尾空白后按 Unicode 码点（`toUcs4().size()`）校验 1–200 字符并拒绝内嵌 NUL
+  - 严守“先校验 → 仓储落盘提交 → 成功后更新缓存并发布 `tasksLoaded` / `taskInserted` / `taskUpdated` / `taskRemoved`”提交顺序；失败保留原缓存且零成功信号
+  - 区分“完成”与“确认提醒”；改期或清提醒同一事务重置 `ack_utc_ms` 并清除驻留去重表；`acknowledgeReminder` 校验携带的原提醒时刻 `expectedDueUtcMs`，拦截迟到旧确认返回 `StaleAck`
+  - 单低频 `1000ms` 定时器按需启停（无待守候提醒停表省电），一次驻留按 `(id, due_utc_ms)` 去重，启动时汇总离线逾期未确认项
+- **Qt Model/View 列表模型与助手面板升级**（`src/ui/TaskListModel` + `src/ui/AssistantPanel`）：
+  - `TaskListModel` 继承 `QAbstractListModel`（纯 `Qt::Core`），使用 `Qt::DisplayRole` 展示状态与本地化提醒时刻，提供 `IdRole` / `TitleRole` / `DoneRole` / `HasDueRole` / `DueUtcMsRole` / `IsAcknowledgedRole` / `AckUtcMsRole` / `CreatedUtcMsRole` 自定义角色；精确上报 `dataChanged` 角色列表
+  - `AssistantPanel` 新增 `QListView`（禁用原位双击委托编辑）、待确认提醒暖橙色摘要、标题输入框、本地日期时间选择器（提交转 UTC 毫秒）、5 个联动按钮与红字错误区（写失败保留输入草稿；提醒弹窗支持从最小化还原）
+- **单实例进程锁与总装配**（`src/main.cpp`）：
+  - 在启用服务前于同一用户数据目录长持有 `QLockFile`（`setStaleLockTime(0)`），真实占用弹出“QtPet 已在运行”并正常退出，目录不可写/权限不足单独告警退出
+  - 装配层先连通全部信号并显示桌宠后再调用 `taskService.initialize()`，实现待办到期与启动逾期汇总同步通知面板与小黑桌宠
+
+### 自动化测试结果（CTest）
+- [x] `test_screenbounds` / `test_petcontroller` / `test_preferences` / `test_focustimer` 全量回归 —— **Passed**
+- [x] `test_tasks`（8 组无 GUI 用例 + 10 轮连续压测 10/10 通过）：`:memory:` CRUD 与稳定排序、200 个 Emoji Unicode 码点与 NUL 校验、临时文件库重启持久化、`v1 -> v2` 带 `VACUUM INTO` 备份迁移与坏库迁移失败回滚、`SchemaTooNew` 高版本拒写与只读库写失败保旧值、双连接回滚日志读事务持锁制造 `DatabaseLocked` 回滚且零成功信号、提醒去重/改期清去重与 `StaleAck` 迟到旧确认拦截、启动逾期汇总与去重 —— **Passed**
+- [x] `test_tasklistmodel`（挂载 Qt 官方 `QAbstractItemModelTester` + `QSignalSpy`）：乱序插入精准落行、第 0 行防重、仅改标题/完成/确认时精确 `dataChanged` 角色断言、删行与重载、空标题与双连接锁冲突写失败零模型变更与零信号 —— **Passed**
+- [x] 干净构建目录完整构建 `[50/50]`（`QtPet.exe` + 6 套测试目标）通过，`ctest` `6/6 (100%)` 通过
+
+### 实机验收清单
+- [x] 在助手面板完成待办新建、非法空标题红字拦截且保留草稿、改期、标记完成、确认提醒与删除，列表顺位稳定不跳动
+- [x] 到期提醒弹出助手面板、顶部展示待确认摘要且小黑同步冒泡响应；退出并重新启动后待办数据、完成状态与确认状态完整读回
+- [x] 留存未确认的过期提醒重启后触发“启动逾期汇总”并主动弹出面板，点击确认提醒后再重启不再重复弹出
+- [x] 启动第二个 QtPet 实例时被 `QLockFile` 拦截，弹出“QtPet 已在运行”提示后自动退出，维持单一提醒源
+- [ ] 备注：助手面板作为普通非常驻置顶窗口，Windows 11 在其他应用持有前景焦点时遵循系统防抢焦点规则仅还原并高亮任务栏，不强行覆盖其他软件置顶层；提醒弹窗已补齐最小化还原（`showNormal()`）
+
+### 结论与备忘
+- `v0.3` 待办与持久化提醒里程碑验收通过，可打标签发布；配置驱动角色包加载器（`CharacterPackLoader`）、第二套角色素材热切换与四组性能测量按计划进入 `v0.4`。

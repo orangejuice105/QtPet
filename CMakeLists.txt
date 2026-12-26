@@ -4,7 +4,7 @@ project(QtPet LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Test)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Sql Test)
 
 qt_standard_project_setup()
 
@@ -19,6 +19,11 @@ qt_add_executable(QtPet
     src/pet/petcontroller.cpp
     src/assistant/focustimer.h
     src/assistant/focustimer.cpp
+    src/tasks/taskitem.h
+    src/tasks/taskservice.h
+    src/tasks/taskservice.cpp
+    src/storage/taskrepository.h
+    src/storage/taskrepository.cpp
     src/settings/preferences.h
     src/settings/preferences.cpp
     src/animation/frameplayer.h
@@ -27,6 +32,8 @@ qt_add_executable(QtPet
     src/ui/petwindow.cpp
     src/ui/assistantpanel.h
     src/ui/assistantpanel.cpp
+    src/ui/tasklistmodel.h
+    src/ui/tasklistmodel.cpp
     resources/resource.qrc
 )
 
@@ -39,6 +46,7 @@ target_link_libraries(QtPet
     PRIVATE
         Qt::Core
         Qt::Widgets
+        Qt::Sql
 )
 
 include(CTest)
@@ -141,6 +149,66 @@ if(BUILD_TESTING)
 
     if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
         set_tests_properties(test_focustimer PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        )
+    endif()
+
+    qt_add_executable(test_tasks
+        tests/test_tasks.cpp
+        src/tasks/taskitem.h
+        src/storage/taskrepository.h
+        src/storage/taskrepository.cpp
+        src/tasks/taskservice.h
+        src/tasks/taskservice.cpp
+    )
+
+    target_include_directories(test_tasks
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(test_tasks
+        PRIVATE
+            Qt::Core
+            Qt::Sql
+            Qt::Test
+    )
+
+    add_test(NAME test_tasks COMMAND test_tasks)
+
+    if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_tests_properties(test_tasks PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        )
+    endif()
+
+    qt_add_executable(test_tasklistmodel
+        tests/test_tasklistmodel.cpp
+        src/tasks/taskitem.h
+        src/storage/taskrepository.h
+        src/storage/taskrepository.cpp
+        src/tasks/taskservice.h
+        src/tasks/taskservice.cpp
+        src/ui/tasklistmodel.h
+        src/ui/tasklistmodel.cpp
+    )
+
+    target_include_directories(test_tasklistmodel
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(test_tasklistmodel
+        PRIVATE
+            Qt::Core
+            Qt::Sql
+            Qt::Test
+    )
+
+    add_test(NAME test_tasklistmodel COMMAND test_tasklistmodel)
+
+    if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_tests_properties(test_tasklistmodel PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
         )
     endif()
