@@ -34,6 +34,12 @@ PetPreferences Preferences::load() const{
     prefs.alwaysOnTop = settings.value(QStringLiteral("window/alwaysOnTop"),prefs.alwaysOnTop).toBool();
     prefs.walkEnabled = settings.value(QStringLiteral("pet/walkEnabled"),prefs.walkEnabled).toBool();
     prefs.lastScreenName = settings.value(QStringLiteral("window/lastScreenName"),prefs.lastScreenName).toString();
+    const QString savedCharacterId = settings.value(
+        QStringLiteral("pet/selectedCharacterId"),
+        prefs.selectedCharacterId).toString().trimmed();
+    if(!savedCharacterId.isEmpty()){
+        prefs.selectedCharacterId = savedCharacterId;
+    }
 
     //读取坐标并返回prefs
     const bool savedHasPos = settings.value(QStringLiteral("window/hasLastPos"), false).toBool();
@@ -65,6 +71,7 @@ bool Preferences::save(const PetPreferences& prefs) const{
     settings.setValue(QStringLiteral("window/lastPosX"),prefs.lastPos.x());
     settings.setValue(QStringLiteral("window/lastPosY"),prefs.lastPos.y());
     settings.setValue(QStringLiteral("window/lastScreenName"),prefs.lastScreenName);
+    settings.setValue(QStringLiteral("pet/selectedCharacterId"),prefs.selectedCharacterId);
 
     //刷盘并返回是否无错
     settings.sync();

@@ -1,0 +1,82 @@
+{
+  "manifestVersion": 1,
+  "id": "bocchi",
+  "name": "波奇酱",
+  "canvas": {
+    "width": 136,
+    "height": 136
+  },
+  "anchor": {
+    "x": 68,
+    "y": 130
+  },
+  "defaultFacing": "left",
+  "allowMirror": true,
+  "clips": {
+    "idle": {
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        "idle/0001.png",
+        "idle/0002.png",
+        "idle/0003.png",
+        "idle/0004.png",
+        "idle/0005.png",
+        "idle/0006.png",
+        "idle/0007.png",
+        "idle/0008.png",
+        "idle/0009.png",
+        "idle/0010.png",
+        "idle/0011.png",
+        "idle/0012.png",
+        "idle/0013.png",
+        "idle/0014.png",
+        "idle/0015.png",
+        "idle/0016.png",
+        "idle/0017.png"
+      ]
+    },
+    "walk": {
+      "fps": 18,
+      "loop": true,
+      "frames": [
+        "walk/0001.png",
+        "walk/0002.png",
+        "walk/0003.png",
+        "walk/0004.png",
+        "walk/0005.png",
+        "walk/0006.png",
+        "walk/0007.png",
+        "walk/0008.png",
+        "walk/0009.png",
+        "walk/0010.png",
+        "walk/0011.png",
+        "walk/0012.png",
+        "walk/0013.png",
+        "walk/0014.png",
+        "walk/0015.png"
+      ]
+    },
+    "sleep": {
+      "fps": 12,
+      "loop": true,
+      "frames": [
+        "sleep/0001.png",
+        "sleep/0002.png",
+        "sleep/0003.png",
+        "sleep/0004.png",
+        "sleep/0005.png",
+        "sleep/0006.png",
+        "sleep/0007.png",
+        "sleep/0008.png",
+        "sleep/0009.png",
+        "sleep/0010.png",
+        "sleep/0011.png",
+        "sleep/0012.png",
+        "sleep/0013.png",
+        "sleep/0014.png",
+        "sleep/0015.png"
+      ]
+    }
+  }
+}

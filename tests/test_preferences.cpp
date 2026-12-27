@@ -25,6 +25,7 @@ private slots:
         QCOMPARE(loaded.hasLastPos, false);
         QCOMPARE(loaded.lastPos, QPoint(0, 0));
         QCOMPARE(loaded.lastScreenName, QString());
+        QCOMPARE(loaded.selectedCharacterId, QStringLiteral("xiaohei"));
     }
 
     // 测试：父目录不存在时 save() 自动递归建目录，并完整保存/读回负坐标副屏等全部字段
@@ -42,6 +43,7 @@ private slots:
         toSave.hasLastPos = true;
         toSave.lastPos = QPoint(-1450, 220);
         toSave.lastScreenName = QStringLiteral("\\\\.\\DISPLAY2");
+        toSave.selectedCharacterId = QStringLiteral("bocchi");
 
         QVERIFY(writer.save(toSave));
 
@@ -53,6 +55,7 @@ private slots:
         QCOMPARE(loaded.hasLastPos, true);
         QCOMPARE(loaded.lastPos, QPoint(-1450, 220));
         QCOMPARE(loaded.lastScreenName, QStringLiteral("\\\\.\\DISPLAY2"));
+        QCOMPARE(loaded.selectedCharacterId, QStringLiteral("bocchi"));
     }
 
     // 测试：显式保存在原点 (0, 0) 时，hasLastPos 必须保持 true（区分“首次未保存”）
@@ -96,6 +99,24 @@ private slots:
         QCOMPARE(loaded.alwaysOnTop, false);
         QCOMPARE(loaded.walkEnabled, false);
         QCOMPARE(loaded.hasLastPos, false);
+    }
+
+    // 测试：INI 中的角色 ID 为空白字符串时，自动回退为内置默认角色 "xiaohei"
+    void blankCharacterIdFallsBackToDefault()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        const QString iniPath = QDir(tempDir.path()).filePath(QStringLiteral("blank_char.ini"));
+        {
+            QSettings raw(iniPath, QSettings::IniFormat);
+            raw.setValue(QStringLiteral("pet/selectedCharacterId"), QStringLiteral("   "));
+            raw.sync();
+        }
+
+        Preferences store(iniPath);
+        const PetPreferences loaded = store.load();
+        QCOMPARE(loaded.selectedCharacterId, QStringLiteral("xiaohei"));
     }
 };
 

@@ -8,6 +8,8 @@
 #include <QMouseEvent>
 #include <QTimer>
 #include "animation/frameplayer.h"
+#include "assets/characterpackloader.h"
+#include <QActionGroup>
 #include <QList>
 #include <QPropertyAnimation>
 #include "core/screenbounds.h"
@@ -53,7 +55,26 @@ private:
 
     FramePlayer framePlayer_; //帧播放器
     QSize petCanvasSize_ = {120,120}; //角色逻辑画布上限尺寸
-    QPoint footAnchor_ = {90,156}; //窗口内的脚底锚点坐标
+    QPoint footAnchor_ = {90,150}; //窗口内的脚底锚点坐标
+    QString currentCharacterId_ = QStringLiteral("xiaohei"); //当前生效角色包 ID
+    QString currentCharacterName_ = QStringLiteral("罗小黑"); //当前生效角色名称
+    bool defaultFacingLeft_ = true; //当前角色默认素材朝向（true 表示默认朝左）
+    bool allowMirror_ = true; //当前角色是否允许水平镜像
+    QString pendingCharacterId_; //拖动（Held）期间收到的待切角色 ID（仅保留最新一次）
+    QPixmap trayIconPixmap_; //当前角色用于系统托盘展示的待机图标帧
+    QList<CharacterPackEntry> scannedPacks_; //最近一次扫描到的合法角色包条目
+    QStringList lastScanErrors_; //最近一次扫描发现的冲突或损坏包诊断信息
+
+    void initializeCharacterPack(const QString& preferredCharacterId); //启动时加载上次角色或安全回退内置包
+    void computeWindowGeometry(const QSize& canvasSize,
+                               const QPoint& packFootAnchor,
+                               QSize* outWindowSize,
+                               QPoint* outWindowFootAnchor) const; //根据角色画布与锚点计算窗口尺寸和窗口内脚底锚点
+    bool applyCharacterPack(const CharacterPack& pack, bool persistSelection, bool alignFoot); //原子提交已加载角色包
+    void requestCharacterSwitch(const QString& characterId); //发起热切换（Held 时延迟，失败保留旧角色）
+    void flushPendingCharacterSwitch(); //离开 Held 后执行挂起的最新换包请求
+    void rebuildCharacterMenu(); //动态刷新右键/托盘菜单里的“切换角色”子菜单
+    void updateTrayAppearance(); //按当前角色刷新系统托盘图标与悬停提示
 
     PetController controller_; //行为状态机大脑
     QPropertyAnimation walkAnimation_; //驱动窗口平滑移动的属性动画
@@ -63,6 +84,8 @@ private:
     void applyState(PetState state,bool forcePlay = false); //根据大脑最新状态切换对应动画片段
 
     QMenu contextMenu_; //右键与托盘共享的唯一菜单
+    QMenu* characterMenu_ = nullptr; //“切换角色”子菜单（每次打开动态扫描刷新）
+    QActionGroup* characterActionGroup_ = nullptr; //保证角色菜单单选勾选互斥
     QSystemTrayIcon* trayIcon_ = nullptr; //系统托盘图标（仅在托盘可用时创建，挂 this 为父对象自动析构）
     QAction* showHideAction_ = nullptr; //“隐藏桌宠 / 显示桌宠”切换动作
     QAction* recoverAction_ = nullptr; //“找回桌宠”动作（一键移回主屏正中央）

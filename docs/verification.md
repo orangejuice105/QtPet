@@ -191,3 +191,41 @@
 
 ### 结论与备忘
 - `v0.3` 待办与持久化提醒里程碑验收通过，可打标签发布；配置驱动角色包加载器（`CharacterPackLoader`）、第二套角色素材热切换与四组性能测量按计划进入 `v0.4`。
+
+---
+
+## v0.4 — 配置驱动角色包
+
+### 测试环境
+- **操作系统**：Microsoft Windows 11 家庭中文版（Build 22631）
+- **Qt Kit**：Desktop Qt 6.12.0 MSVC2022 64bit（CMake 3.30.5 + Ninja + MSVC 19.42，启用 `Qt6::Gui` 图像解码支持）
+- **自动化测试**：Qt Test + CTest（7 套独立无 GUI 测试目标，其中 `test_characterpack` 使用 `QTEST_GUILESS_MAIN` 仅链接 `Qt::Core`、`Qt::Gui` 与 `Qt::Test`）
+
+### 已实现范围
+- **第二套外部 PNG 角色包**（`pets/bocchi/`）：
+  - 基于透明 PNG 序列打包外部角色包 `bocchi`（显示名 `波奇酱`）：`idle` 17 帧（`450×260`，10 fps）、`walk` 15 帧（`240×140`，18 fps）、`sleep` 15 帧（`300×409`，12 fps），共 47 帧、累计 RGBA 解码约 `16.53 MiB`（远低于 `128` 帧 / `64 MiB` 预算上限），配置 `manifest.json`（`manifestVersion: 1`、`canvas: 136×136`、`anchor: (68, 130)`、`defaultFacing: "left"`、`allowMirror: true`）
+- **配置驱动角色包加载器**（`src/assets/CharacterPackLoader`，脱离窗口可单测）：
+  - 内置 `罗小黑`（`:/pet/*.gif`）与外部 PNG 序列统一收敛为 `CharacterPack` 值结构，默认扫描路径按规范路径去重覆盖用户数据目录、可执行文件同级与开发源码上级 `pets/`
+  - 逐级路径安全校验：仅允许包根目录内的普通本地 `.png`，拦截 `..` 穿越、盘符/冒号/URL 协议、UNC/绝对路径、相似前缀目录绕过（`pack` vs `pack2`）、符号链接与 Windows NTFS 目录联接（`junction`），任何安全违规整包拒绝
+  - 解码前元数据预算检查：通过 `QImageReader::size()` 在解码像素前强制拦截单边 `> 1024px`、整包 `> 128` 帧或累计 RGBA `> 64 MiB`；解码后二次校验真实尺寸与同动作帧尺寸一致性
+  - 分级容错与冲突扫描：必需动作 `idle` 异常整包拒绝；可选 `walk`/`sleep` 缺失或含坏帧时整段回退为 `idle` 并输出含具体动作与文件名的诊断告警；`scanPacks()` 轻量扫描并上报同 ID 冲突（含与内置 `xiaohei` 冲突）及损坏 `manifest.json`
+- **帧播放器与偏好升级**（`src/animation/FramePlayer` + `src/settings/Preferences`）：
+  - `FramePlayer::replaceClips()` 原子替换 `idle/walk/sleep` 帧缓存，支持 `loop` 非循环尾帧停表与 `allowMirror` 镜像开关；`Preferences` 新增 `pet/selectedCharacterId` 持久化（默认与空白均回退 `xiaohei`）
+- **热切换、延迟切包与兜底绘制**（`src/ui/PetWindow`）：
+  - 共享右键/托盘菜单新增动态刷新的“切换角色”子菜单及异常包诊断入口
+  - 先完整校验并解码候选包再原子提交：失败保留旧角色、旧状态与旧偏好并弹窗提示；换包按脚底锚点原地对齐并夹紧到当前屏幕工作区；按 `allowMirror_ && (facingLeft != defaultFacingLeft_)` 决定行走水平镜像；保留 `Sleeping` 与隐藏态（隐藏态换包不弹窗且保持 `FramePlayer` 暂停）；`Held` 拖动期间暂存最新切换请求并在松手后自动切换；极端资产全失效时绘制可见可拖动的占位图形
+
+### 自动化测试结果（CTest）
+- [x] `test_screenbounds` / `test_petcontroller` / `test_focustimer` / `test_tasks` / `test_tasklistmodel` 全量回归 —— **Passed**
+- [x] `test_preferences`：补充 `selectedCharacterId` 默认值 `"xiaohei"`、`"bocchi"` 读写往返与空白值安全回退断言 —— **Passed**
+- [x] `test_characterpack`（8 组无 GUI 用例）：内置 `xiaohei` 加载、仓库实包 `pets/bocchi` 加载、坏 JSON / 未知 `manifestVersion` / 越界锚点拒绝、路径穿越 / 协议 / UNC / 相似前缀 / 真实 Windows `mklink /J` 目录联接拦截、`>1024px` / `>128` 帧 / `>64 MiB` 解码预算拦截、坏 `idle` 拒绝、可选 `walk`/`sleep` 降级回退与告警、`scanPacks` 同 ID 冲突与根目录去重 —— **Passed**
+- [x] 干净构建目录完整构建 `[58/58]`（`QtPet.exe` + 7 套测试目标，0 错误、0 警告）通过，`ctest` `7/7 (100%)` 通过（总耗时 `2.41s`）
+
+### 实机验收与资源占用记录
+- [x] 右键/托盘“切换角色”在“罗小黑（内置）”与“波奇酱”间热切换流畅，脚底原地对齐、左右漫步朝向与托盘图标/提示同步正确
+- [x] 睡眠态与隐藏态切换角色均保持原状态不误唤醒、不误弹窗，重启后准确恢复上次选中的角色包
+- [x] 任务管理器实测（Debug 构建常驻进程 `QtPet.exe`）：**CPU `0%`**、**内存 `62.7 MB`**、**磁盘 `0 MB/秒`**、**网络 `0 Mbps`**（Release 发布包资源占用将在 `v1.0` 洁净环境部署时复测归档）
+- [x] 排查记录：定位并解决 Qt Creator 下 `NMake Makefiles JOM` 对中文 MSVC `/showIncludes` 头文件依赖缺失导致的 `main.cpp.obj` 增量编译 ABI 错位问题（全量重编后运行稳定；后续推荐使用 `Ninja` 生成器）
+
+### 结论与备忘
+- `v0.4` 配置驱动角色包里程碑验收通过，可打标签发布；GitHub Actions Windows 自动构建与测试、`windeployqt --release` 独立打包、洁净 Win11 验证与最终 README / 演示材料按计划进入 `v1.0`。

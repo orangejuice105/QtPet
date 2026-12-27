@@ -4,7 +4,7 @@ project(QtPet LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Sql Test)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Sql Test)
 
 qt_standard_project_setup()
 
@@ -28,6 +28,8 @@ qt_add_executable(QtPet
     src/settings/preferences.cpp
     src/animation/frameplayer.h
     src/animation/frameplayer.cpp
+    src/assets/characterpackloader.h
+    src/assets/characterpackloader.cpp
     src/ui/petwindow.h
     src/ui/petwindow.cpp
     src/ui/assistantpanel.h
@@ -209,6 +211,38 @@ if(BUILD_TESTING)
 
     if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
         set_tests_properties(test_tasklistmodel PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+        )
+    endif()
+
+    qt_add_executable(test_characterpack
+        tests/test_characterpack.cpp
+        src/assets/characterpackloader.h
+        src/assets/characterpackloader.cpp
+        resources/resource.qrc
+    )
+
+    target_include_directories(test_characterpack
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_compile_definitions(test_characterpack
+        PRIVATE
+            QTPET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+
+    target_link_libraries(test_characterpack
+        PRIVATE
+            Qt::Core
+            Qt::Gui
+            Qt::Test
+    )
+
+    add_test(NAME test_characterpack COMMAND test_characterpack)
+
+    if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_tests_properties(test_characterpack PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
         )
     endif()

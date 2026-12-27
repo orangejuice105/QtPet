@@ -10,6 +10,7 @@ struct PetPreferences{
     bool hasLastPos = false; //是否存在上次保存的位置
     QPoint lastPos; //上次保存的窗口左上角坐标
     QString lastScreenName; //上次所在屏幕名
+    QString selectedCharacterId = QStringLiteral("xiaohei"); //当前选中的角色包 ID
 };
 
 class Preferences{

@@ -8,6 +8,8 @@
 #include <QString>
 #include <QTimer>
 
+struct CharacterPack;
+
 //动作片段类型
 enum class PetClip{
     Idle,
@@ -21,6 +23,7 @@ struct ClipData{
     QList<int> delaysMs; //每帧对应的停留毫秒数
     double footAnchorRatio = 1.0; //归一化脚底锚点比例(默认1.0)
     QList<QPixmap> mirroredFrames; //预生成的水平镜像帧缓存
+    bool loop = true; //是否循环播放
 };
 
 class FramePlayer : public QObject
@@ -30,6 +33,8 @@ public:
     explicit FramePlayer(QObject *parent = nullptr);
 
     bool loadClip(PetClip clip,const QString& resourcePath); //加载一段GIF动画
+    bool replaceClips(const CharacterPack& pack); //原子替换为已校验的角色包动作集合
+    bool hasValidFrames() const; //当前是否持有至少一个可绘制的待机动作帧
     QPixmap currentFrame() const; //获取当前这一帧画面
     double currentFootAnchorRatio() const; //查询当前激活片段的脚底锚点比例
 
@@ -51,6 +56,7 @@ private:
     void advanceFrame(); //定时器到期时推进到下一帧
 
     bool isMirrored_ = false;
+    bool allowMirror_ = true; //是否允许当前角色水平镜像
 };
 
 #endif // FRAMEPLAYER_H
