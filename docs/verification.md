@@ -254,4 +254,10 @@
 - [x] Release 模式干净构建 `[58/58]`（0 错误、0 警告），`ctest --output-on-failure -V` **`7/7 (100%)` 通过**（总耗时 `1.45s`）
 - [x] `scripts/package_release.ps1 -Version v1.0` 生成便携目录 `dist/QtPet-v1.0-win64/`（`35.02 MB`）与压缩包 `dist/QtPet-v1.0-win64.zip`（`15.72 MB`）
 - [x] `dumpbin /dependents` 核验 `QtPet.exe`、`imageformats/qgif.dll` 与 `sqldrivers/qsqlite.dll` 均无任何 Debug 运行库（`*d.dll`）残留，关键插件 `platforms/qwindows.dll`、`imageformats/qgif.dll`、`sqldrivers/qsqlite.dll`、`styles/qmodernwindowsstyle.dll` 与 `pets/bocchi/manifest.json` 齐全
-- [ ] 待实机补充：关闭当前 Debug 实例后双击 `dist/QtPet-v1.0-win64/QtPet.exe` 复测 Release 模式内存/CPU，并在确认 GitHub Actions 绿勾后打 `v1.0` 正式标签
+- [x] 剥离 `PATH` 中的 Qt 路径（仅保留 `C:\Windows\System32;C:\Windows`）实机运行 `dist/QtPet-v1.0-win64/QtPet.exe` 验收通过：
+  - 进程已加载模块核验：`QtInstallLeakCount = 0`（零依赖本机 `E:\Qt`），全部模块自便携目录加载（`Qt6Core.dll`、`Qt6Gui.dll`、`Qt6Widgets.dll`、`Qt6Sql.dll`、`qwindows.dll`、`qmodernwindowsstyle.dll`、`qgif.dll`、`qsqlite.dll`）
+  - 启动及常驻 5 秒累计 CPU `0.06 s`，私有提交内存 `72.7 MB`（含角色帧与水平镜像预缓存），功能完整（罗小黑、波奇酱热切、番茄助手与 SQLite 待办均正常）
+- [x] GitHub Actions `Windows CI`（`windows-2022` + Qt 6.8.3 MSVC 2022 x64）首跑全绿通过（Run `#52077667129`）：Release 构建、7 套 CTest 与便携压缩包产物上传全部 `success`
+
+### 结论与备忘
+- **`v1.0` 正式版本全部里程碑（`v0.0.1` → `v0.0.2` → `v0.1` → `v0.2` → `v0.3` → `v0.4` → `v1.0`）验收完成，正式打标签发布。**
