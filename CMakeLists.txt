@@ -4,6 +4,11 @@ project(QtPet LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(MSVC)
+    # 强制 MSVC 按 UTF-8 解析源码与执行字符集，保证中文字符串在各区域设置下表现一致
+    add_compile_options(/utf-8)
+endif()
+
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Sql Test)
 
 qt_standard_project_setup()
@@ -253,6 +258,12 @@ install(TARGETS QtPet
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pets")
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/pets"
+        DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()
 
 qt_generate_deploy_app_script(
     TARGET QtPet

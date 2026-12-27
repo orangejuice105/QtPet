@@ -1,0 +1,50 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-package:
+    name: Build, Test & Package (Windows MSVC2022)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8.3 (MSVC 2022 x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          install-deps: 'false'
+          cache: true
+
+      - name: Setup MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build Release, Run All 7 CTests & Package Portable Bundle
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "ci-$($env:GITHUB_SHA.Substring(0, 7))" }
+          .\scripts\package_release.ps1 -QtPrefix "$env:Qt6_DIR" -Version $version
+
+      - name: Upload Portable Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QtPet-win64-portable
+          path: dist/QtPet-*-win64.zip
+          if-no-files-found: error
+          retention-days: 14

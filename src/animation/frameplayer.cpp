@@ -27,6 +27,15 @@ namespace {
         //没扫描到说明整张图透明
         return -1;
     }
+
+    // 兼容 Qt 6.9+ 的 flipped() 与 Qt 6.5~6.8 的 mirrored()，避免跨版本编译差异
+    QImage flipHorizontally(const QImage& image){
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        return image.flipped(Qt::Horizontal);
+#else
+        return image.mirrored(true, false);
+#endif
+    }
 }
 
 FramePlayer::FramePlayer(QObject *parent) : QObject(parent){
@@ -50,7 +59,7 @@ bool FramePlayer::loadClip(PetClip clip,const QString& resourcePath){
         else{
             //将解码得到的QImage转为适合屏幕高速绘制的QPixmap
             clipData.frames.append(QPixmap::fromImage(frameImage));
-            clipData.mirroredFrames.append(QPixmap::fromImage(frameImage.flipped(Qt::Horizontal)));
+            clipData.mirroredFrames.append(QPixmap::fromImage(flipHorizontally(frameImage)));
 
             //计算最大脚底比例
             int visibleBottomY = findVisibleBottomY(frameImage);
@@ -93,7 +102,7 @@ bool FramePlayer::replaceClips(const CharacterPack& pack){
             }
             data.frames.append(QPixmap::fromImage(frameImage));
             if(generateMirrored){
-                data.mirroredFrames.append(QPixmap::fromImage(frameImage.flipped(Qt::Horizontal)));
+                data.mirroredFrames.append(QPixmap::fromImage(flipHorizontally(frameImage)));
             }
 
             const int visibleBottomY = findVisibleBottomY(frameImage);

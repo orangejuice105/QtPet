@@ -229,3 +229,29 @@
 
 ### 结论与备忘
 - `v0.4` 配置驱动角色包里程碑验收通过，可打标签发布；GitHub Actions Windows 自动构建与测试、`windeployqt --release` 独立打包、洁净 Win11 验证与最终 README / 演示材料按计划进入 `v1.0`。
+
+---
+
+## v1.0 — 正式发布工程化、CI 与便携打包
+
+### 测试环境
+- **操作系统**：Microsoft Windows 11 家庭中文版（Build 22631）
+- **Qt Kit**：Desktop Qt 6.12.0 MSVC2022 64bit（CMake 3.30.5 + Ninja + MSVC 19.42，Release 模式）
+- **CI 环境**：GitHub Actions `windows-2022`（Qt 6.8.3 MSVC 2022 x64 + Ninja + MSVC `/utf-8`）
+
+### 已实现范围
+- **跨 Qt 6.5–6.12 编译兼容性加固**：
+  - `CMakeLists.txt` 针对 MSVC 启用 `/utf-8`，保证中文 `QStringLiteral` 在中英文区域设置下与 UTF-8 `manifest.json` 完全一致；补齐 `pets/` 安装规则
+  - `FramePlayer` 水平镜像兼容 Qt 6.9+ `QImage::flipped()` 与 Qt 6.5–6.8 `QImage::mirrored()`
+- **Release 一键构建与便携打包脚本**（`scripts/package_release.ps1`）：
+  - 自动定位 Qt6 与 Visual Studio 2022 `vcvars64.bat`，完成干净 Release 编译、全套 CTest 运行、`windeployqt --release` 依赖收集、随包 `pets/bocchi` 复制、关键 DLL/插件完整性断言与 `.zip` 归档
+- **GitHub Actions Windows 持续集成**（`.github/workflows/ci.yml`）：
+  - 覆盖 `push`（`main` 及 `v*` 标签）与 `pull_request`，自动执行 Release 构建、7 套 CTest 与便携压缩包产物上传
+- **开源工程文档与许可**（`README.md`、`LICENSE`）：
+  - 补充工程风 `README.md`（CI/环境徽章、Mermaid 分层架构图、关键工程决策、快速构建与打包命令、7 套测试清单、外部角色包协议、限制与非目标，以及明确的源代码 MIT 许可与网络角色素材版权/侵删声明）
+
+### 自动化测试与打包验证结果
+- [x] Release 模式干净构建 `[58/58]`（0 错误、0 警告），`ctest --output-on-failure -V` **`7/7 (100%)` 通过**（总耗时 `1.45s`）
+- [x] `scripts/package_release.ps1 -Version v1.0` 生成便携目录 `dist/QtPet-v1.0-win64/`（`35.02 MB`）与压缩包 `dist/QtPet-v1.0-win64.zip`（`15.72 MB`）
+- [x] `dumpbin /dependents` 核验 `QtPet.exe`、`imageformats/qgif.dll` 与 `sqldrivers/qsqlite.dll` 均无任何 Debug 运行库（`*d.dll`）残留，关键插件 `platforms/qwindows.dll`、`imageformats/qgif.dll`、`sqldrivers/qsqlite.dll`、`styles/qmodernwindowsstyle.dll` 与 `pets/bocchi/manifest.json` 齐全
+- [ ] 待实机补充：关闭当前 Debug 实例后双击 `dist/QtPet-v1.0-win64/QtPet.exe` 复测 Release 模式内存/CPU，并在确认 GitHub Actions 绿勾后打 `v1.0` 正式标签
